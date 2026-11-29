@@ -1,13 +1,16 @@
 # Validation record (Phases 2-4)
 
-Run: `pytest` (71 tests, about 11 s on one core).
-Status at trebsim 0.1.0: **71 / 71 pass** (local run, Python 3.13, SciPy 1.18.1, and in CI).
+Run: `pytest` (80 tests, about 11 s on one core).
+Status at trebsim 0.1.0: **80 / 80 pass** (local run, Python 3.13, SciPy 1.18.1).
 
 **Scope.** These tests are *verification*: they check that the engine solves
 the stated model equations correctly, on the specific cases listed. They are
 not *validation*, meaning evidence that the model matches real trebuchets.
 No validation against published or measured data has been done yet (see the
-end of this file). For that reason a report's physical confidence is always
+end of this file). The comparison with Siano (2006) below is an independent
+cross-check against another author's solution *of the same kind of idealised
+model*. It catches derivation and implementation errors. It is not evidence
+about real machines. For that reason a report's physical confidence is always
 "unvalidated". Its numerical confidence states only what was checked for that
 run (see "Confidence labels" below).
 
@@ -96,12 +99,52 @@ Model-validity flags (currently: negative sling tension) are listed
 separately, because they mean the model's own assumptions broke down. That
 is a different issue from numerical accuracy.
 
+## Published benchmark: Siano, *Trebuchet Mechanics* (2006)
+
+Source: D. B. Siano, "Trebuchet Mechanics", 3 Feb 2006 (copy supplied by the
+project owner). Siano derived Lagrangian models independently, solved them in
+Mathematica, and printed the program outputs. Tests:
+`tests/test_validation_siano.py`. The mapping between his angle conventions
+and ours is documented at the top of that file. His "range" is the flat-ground
+formula 2 v_x v_y / g, maximised over release times on a fixed time grid.
+
+| ID | Case (Siano source) | Quantity | Siano | trebsim | Agreement |
+|---|---|---|---|---|---|
+| P1 | See-saw, fixed CW, no sling (App. I, p. 47) | time to 45 deg / speed / range / efficiency | 0.381169 s / 34.619 ft/s / 37.4523 ft / 0.109695 | 0.3811693 / 34.6190 / 37.4523 / 0.109695 | ≤ 2e-6 |
+| P2 | Same, best release on 0.005 s grid (Table I) | range / angle / time | 38.4 ft / 38.0 deg / 0.40 s | 38.42 / 38.04 / 0.395 | within quoted digits |
+| P3 | Hinged CW, no sling (App. II, pp. 50-51) | time / speed / range / efficiency | 0.336743 / 47.3121 / 69.9512 / 0.204882 | 0.336743 / 47.3118 / 69.9502 / 0.204880 | ≤ 1.4e-5 |
+| P4 | Same, best release on 0.005 s grid (Table I) | range / angle / time | 203 ft / 22.6 deg / 0.36 s | 202.8 / 22.64 / 0.36 | within quoted digits |
+| P5 | Hinged CW + free sling, l3 = 3.25 (App. III, p. 56) | max range / time / theta / psi / efficiency | 275.793 / 0.4045 / 20.7797 / 169.201 / 0.80778 | 275.790 / 0.4045 / 20.7778 / 169.197 / 0.80777 | ≤ 1.1e-5 rel, ≤ 0.005 deg |
+| P6 | Nominal design, SI, beam mass, trough phase (App. V, p. 65) | available energy / CW fall | 3708.51 J / 1.04065 m | 3708.50 / 1.04065 | ≤ 3e-6 |
+| P7 | Same, state at t = 0.693559 s | speed / angle / KE / range | 37.1476 m/s / 43.8276 deg / 2508.99 J / 140.693 m | 37.14758 / 43.8281 / 2508.98 / 140.6927 | ≤ 5e-6 rel, 5e-4 deg |
+| P8 | Same | angles (theta, phi, psi) | 7.844 / 208.4 / 140.5 deg | 7.8442 / 208.37 / 140.4497 | psi 3e-4 deg outside the printed rounding interval |
+| P9 | Same, best release | max range | 140.693 m | 140.692 | 1e-5 |
+| P10 | Same | lift-off from trough | 0.270922 s | 0.270379 s | **0.2 % earlier** (see below) |
+
+Observations:
+
+* The coarse release grid matters. On a fine grid the see-saw peak is
+  38.45 ft at 39.0 deg, and the hinged peak is 206.5 ft at 24.0 deg. Siano's
+  Table I values match ours only when sampled on the same 0.005 s grid, which
+  his p. 12 remark about the sharply peaked range curve is consistent with.
+* Lift-off time (P10) differs by 0.2 %. Siano notes a small numerical "jog"
+  at his phase match-up (p. 20). Because the state at release still agrees to
+  about 1e-5, the difference does not propagate, but its cause is not
+  established.
+
+**Not reproduced.** These are recorded here, not asserted in tests:
+
+| Case (Siano source) | Siano | trebsim | Status |
+|---|---|---|---|
+| Table I "+sliding": hinged CW + trough phase, mb = 0, l3 = 3.25 (p. 20, p. 22) | 282.4 ft (text) / 284 ft (table), 83 %, theta 18.4 deg, t 0.40 s | 234.5 ft (0.0005 s grid), 69 %, 23.4 deg, 0.398 s | **Unexplained, 17 % lower.** The same trough-phase code matches Siano's App. V sliding case to about 1e-5 (P6-P9). Lift-off is clean, with no re-contact. Siano's text and table already disagree with each other for this case. |
+| Table I "+ mb = 5" and "Modes of behavior" (p. 22-23), free sling, mb = 5 | 228 ft / 67 % / 19.3 deg / 0.46 s (table); 235 ft / 13 deg / psi 145.6 deg / 0.465 s (text) | 229.4 ft / 67.2 % / 13.4 deg / psi 145.3 deg / 0.465 s (0.005 s grid) | Range and efficiency match the table to 0.6 %, and angles and time match the text. Siano's two sources conflict, so no single reference value exists. |
+
 ## Open validation items
 
-* **Published trebuchet dynamics research.** Reproduce reported results for
-  hinged/fixed counterweight machines (e.g. the analyses listed in
-  `bibliography.md`) with their exact parameters. Needs the papers' parameter
-  tables; not done from memory to avoid fabricated agreement.
+* **Published trebuchet dynamics research.** Siano (2006) is done (above),
+  apart from the two unresolved cases. Denny (2005) and others could add
+  further independent checks. All of these compare idealised models with
+  idealised models.
 * **Measured low-energy throws.** A small tabletop machine with measured
   geometry, masses and high-speed video of release speed/angle would let us
   quantify modelling error (expected sources: sling stretch and mass, friction,

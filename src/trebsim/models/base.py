@@ -124,6 +124,9 @@ class TrebuchetModel(ABC):
     # -- generic helpers (derived from the compiled system) -------------------
     def _initial_sling_angle(self, tip_y: float) -> float:
         h, L = self.trough_height(), self.sling_length()
+        tol = 1e-12 * max(L, abs(tip_y), 1.0)  # round-off: tip exactly on the trough
+        if abs(tip_y - h) < tol:
+            tip_y = h
         s = (h - tip_y) / L
         if not -1.0 <= s <= 1.0:
             raise ValueError(

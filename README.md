@@ -11,7 +11,8 @@ interface will be built on top of it once it has been validated.
 ## Status (0.1.0)
 * Models: hinged-counterweight and fixed-counterweight trebuchets with a sling (trough, lift-off, swing, release, flight).
 * Equations of motion derived symbolically with Lagrange's equations. Adaptive integrators with event detection and user-set tolerances. Energy-balance, constraint-drift and sling-tension diagnostics.
-* 71 automated verification tests: pendulums, an independent double pendulum, conservation laws, closed-form ballistics, convergence, solver independence, full-result determinism, similarity scaling and the model contract.
+* 80 automated tests: pendulums, an independent double pendulum, conservation laws, closed-form ballistics, convergence, solver independence, full-result determinism, similarity scaling and the model contract.
+* Cross-checked against an independent published analysis (Siano, *Trebuchet Mechanics*, 2006). Siano's printed program outputs for four model variants are reproduced to about 1e-5. Two of his summary-table cases are not reproduced: one has an unexplained 17 % gap, and in the other Siano's own sources conflict. See `docs/validation.md`. This checks the model's implementation, not its realism.
 * Verification only. The model has **not** been validated against real or published trebuchet data, and reports label physical confidence "unvalidated".
 
 ## Quick start

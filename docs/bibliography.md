@@ -19,7 +19,7 @@ None of the current tests depend on numbers taken from these works.
 
 ## Trebuchet dynamics
 * Denny, M. "Siege engine dynamics." *European Journal of Physics* 26 (2005) 561-577. [partly verified 2026-11-29: all fields match the citation in West, Ross and Flesher, arXiv:1005.0176, ref. 11; the journal itself was not checked]
-* Siano, D. B. Technical notes and a range-estimation program on trebuchet mechanics, at http://www.algobeautytreb.com/. [partly verified 2026-11-29: author and website as cited in arXiv:1005.0176, ref. 2. An earlier draft cited a note titled "Trebuchet Mechanics" (2001); that title and year were not confirmed and have been dropped]
+* Siano, D. B. "Trebuchet Mechanics." Self-published technical report, 3 February 2006, 65 pp. Associated website "Algorithmic Beauty of Trebuchets", http://www.algobeautytreb.com/. **Used as the published benchmark** (`tests/test_validation_siano.py`). [verified 2026-11-29: title, author and date from the title page of the copy supplied by the project owner. The earlier "2001" date was wrong]
 * Chevedden, P. E., Eigenbrod, L., Foley, V., Soedel, W. "The trebuchet." *Scientific American* 273(1) (July 1995) 66-71. Historical and mechanical overview. [partly verified 2026-11-29: authors, title, magazine and July 1995 from medievalists.net; volume 273 and start page 66 from the file name of a University of Arkansas copy; end page not checked]
 
 ## Aerodynamics (for Phase 5)

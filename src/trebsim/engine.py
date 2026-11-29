@@ -276,6 +276,28 @@ class Simulator:
         ex.update(parts)
         return PhaseResult(name, ts, q, qd, W, ex, nfev=nfev, status=status)
 
+    def trajectory_without_release(self, t_end: float) -> list[tuple[str, Any]]:
+        """Trough phase, then free swing until ``t_end``, with no release.
+
+        Returns ``[(phase_name, solve_ivp solution with dense output), ...]``.
+        Used for release-time studies (e.g. "best possible release", as in
+        Siano's analyses) and by the published-benchmark tests.
+        """
+        m = self.model
+        q0, qd0 = m.initial_state()
+        y = np.concatenate([q0, qd0, [0.0]])
+        t = 0.0
+        out = []
+        if self._ground_solve(q0, qd0)[1] > 0:
+            sol = self._integrate(self.rhs_ground, t, y, t_end, [self._ev_liftoff()])
+            out.append(("ground", sol))
+            if not (sol.status == 1 and len(sol.t_events[0])):
+                return out
+            t, y = float(sol.t[-1]), sol.y_events[0][0].copy()
+        sol = self._integrate(self.rhs_free, t, y, t_end, [])
+        out.append(("swing", sol))
+        return out
+
     def integrate_free(self, q0, qd0, t_span, t_eval=None, events=None):
         """Integrate the unconstrained machine equations from an arbitrary state.
 

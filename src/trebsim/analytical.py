@@ -96,6 +96,15 @@ def vacuum_trajectory(x0, y0, vx0, vy0, g, y_land=0.0):
     return {"flight_time": tf, "x_land": x0 + vx0 * tf, "y_max": apex}
 
 
+def flat_ground_range(vx, vy, g):
+    """Vacuum range on flat ground from launch level, R = 2 vx vy / g.
+
+    Ignores release height. This is the "range" used throughout Siano,
+    *Trebuchet Mechanics* (2006), so it is used when comparing with that work.
+    Negative for backward throws."""
+    return 2.0 * np.asarray(vx) * np.asarray(vy) / g
+
+
 def vacuum_optimal_angle(speed: float, height: float, g: float) -> float:
     """Launch angle maximising vacuum range from height h above the landing plane:
     tan(alpha*) = v / sqrt(v^2 + 2 g h)  (45 deg when h = 0)."""
