@@ -1,0 +1,91 @@
+{
+  "machine": {
+    "machine_type": "hinged_counterweight",
+    "pivot_height": 0.6,
+    "arm_long": 0.75,
+    "arm_short": 0.25,
+    "arm_mass": 0.4,
+    "arm_com": 0.25,
+    "arm_inertia_com": 0.03333333333333333,
+    "cw_mass": 2.0,
+    "cw_hinge_to_com": 0.1,
+    "cw_inertia_com": 0.003333333333333334,
+    "sling_length": 0.7,
+    "trough_height": 0.0,
+    "initial_arm_angle_deg": -130.0,
+    "initial_cw_angle_deg": 0.0,
+    "pivot_viscous": 0.0,
+    "pivot_coulomb": 0.0,
+    "hinge_viscous": 0.0,
+    "hinge_coulomb": 0.0,
+    "trough_friction_coeff": 0.0,
+    "coulomb_regularisation": 0.001,
+    "release_mode": "velocity_angle",
+    "release_angle_deg": 45.0,
+    "provenance": {
+      "machine_type": "default",
+      "pivot_height": "default",
+      "arm_long": "default",
+      "arm_short": "default",
+      "arm_mass": "default",
+      "arm_com": "default",
+      "arm_inertia_com": "default",
+      "cw_mass": "default",
+      "cw_hinge_to_com": "default",
+      "cw_inertia_com": "default",
+      "sling_length": "default",
+      "trough_height": "default",
+      "initial_arm_angle_deg": "default",
+      "initial_cw_angle_deg": "default",
+      "pivot_viscous": "default",
+      "pivot_coulomb": "default",
+      "hinge_viscous": "default",
+      "hinge_coulomb": "default",
+      "trough_friction_coeff": "default",
+      "coulomb_regularisation": "default",
+      "release_mode": "default",
+      "release_angle_deg": "default"
+    }
+  },
+  "projectile": {
+    "name": "foam ball",
+    "mass": 0.02,
+    "diameter": 0.065,
+    "drag_coefficient": 0.47,
+    "rigid": true,
+    "provenance": {
+      "name": "default",
+      "mass": "default",
+      "diameter": "default",
+      "drag_coefficient": "default",
+      "rigid": "default"
+    }
+  },
+  "environment": {
+    "gravity": 9.80665,
+    "atmosphere": "vacuum",
+    "air_density": 1.225,
+    "wind_x": 0.0,
+    "wind_y": 0.0,
+    "landing_height": 0.0,
+    "provenance": {
+      "gravity": "default",
+      "atmosphere": "default",
+      "air_density": "default",
+      "wind_x": "default",
+      "wind_y": "default",
+      "landing_height": "default"
+    }
+  },
+  "solver": {
+    "method": "DOP853",
+    "rtol": 1e-10,
+    "atol": 1e-12,
+    "max_step": "inf",
+    "t_max_machine": 5.0,
+    "t_max_flight": 120.0,
+    "baumgarte_alpha": 0.0,
+    "output_dt": 0.001
+  },
+  "schema": "trebsim.SimulationConfig/1"
+}
