@@ -59,6 +59,32 @@ random configurations); the linear system is solved directly each step.
 
 ## 4. Models
 
+### 4.0 Model contract (`models/base.py`)
+
+The engine (section 5) is shared by all machine types and is machine-agnostic.
+Everything machine-specific comes from the model:
+
+| Supplied by the model | Used by the engine for |
+|---|---|
+| bodies and points as SymPy kinematics (any names, any coordinate order) | equations of motion, energies, point kinematics |
+| `projectile_point` (a point-mass body) and `sling_attachment_point` | trough constraint, release events, sling tension |
+| `tracked_points` | timeline columns only |
+| `initial_q`, `sling_length`, `trough_height` | initial conditions and trough phase |
+| `sling_arm_angle(q)` | `sling_arm_angle` release mode |
+| `support_point(q)` | reference point for angular momentum (moves with a mobile base) |
+| `available_energy()` | denominator of the efficiencies and of the energy-residual normalisation |
+| `dissipative_forces(q, qd)` | generalised friction |
+| `assumptions` | the report |
+
+Masses, inertias and body angular rates are read from the compiled
+symbolic system, not from the configuration. The contract is checked
+whenever a model is constructed. A test registers a mock machine with
+renamed bodies, no counterweight and a reversed coordinate order, and checks
+that it reproduces the fixed-counterweight throw exactly. The two current
+models share their fixed-pivot geometry through
+`models/counterweight_common.py`, not through the engine.
+
+
 Shared parameters: pivot height $H$; arm lengths $L_1$ (pivot to sling
 attachment) and $L_2$ (pivot to counterweight attachment); arm mass $m_a$,
 CoM at signed distance $d_a$ from the pivot along the long arm, centroidal
@@ -165,7 +191,7 @@ Phase 5 will extend this.
 
 ### 5.4 Solvers
 
-`scipy.integrate.solve_ivp`; default DOP853 (Dormand-Prince 8(5,3)) with
+`scipy.integrate.solve_ivp`; default DOP853, an explicit Runge-Kutta 8(5,3) method (Hairer, Nørsett & Wanner, *Solving ODEs I*, Sec. II, and their DOP853 Fortran code; see bibliography) with
 $r_{tol}=10^{-10}$, $a_{tol}=10^{-12}$; every method, tolerance and maximum
 step is user-configurable. Events are located by the solver's root finding
 on the dense output. Determinism: no randomness anywhere; identical inputs
@@ -176,20 +202,29 @@ give bitwise-identical outputs (tested).
 * **Energy balance.** The dissipated work $W$ is integrated as an extra
   state ($\dot W=-\mathbf Q\cdot\dot{\mathbf q}+\mu\lambda\,\mathrm{sgn}(\dot x_p)\dot x_p$).
   The residual $r(t)=T+V+W-E_0$ is reported at every sample, normalised by
-  the available counterweight energy; a warning is raised above $10^{-6}$.
+  the model's available energy $E_{avail}$; a warning is raised above $10^{-6}$.
   The ideal trough constraint does no work (scleronomic), so it does not
-  appear.
-* **Pivot load:** $\mathbf R=\sum_i m_i(\ddot{\mathbf r}_i-\mathbf g)-\mathbf F_{contact}$
-  (Newton's 2nd law for the moving assembly), reported over time.
-* **Efficiencies** (all dimensionless):
-  * `efficiency_vs_available` $=\tfrac12 m_p v_r^2/(M g\,\Delta h_{max})$, where
-    $\Delta h_{max}$ is the largest possible fall of the counterweight CoM
-    (hinged: to $H-L_2-L_c$; fixed: to $H-|\mathbf r_c-\text{pivot}|$).
-  * `efficiency_vs_released` $=\tfrac12 m_p v_r^2/(V_0-V_r)$: share of the
-    potential energy actually released before the release instant that
-    ends up in the projectile.
-  * `range_efficiency` $=R/R_{ideal}$, $R_{ideal}=2M\Delta h_{max}/m_p$
-    (vacuum, 45°, ground level, all counterweight energy to the projectile).
+  appear. A small residual is necessary but not sufficient for accuracy:
+  errors that conserve energy (timing, event location) are invisible to it.
+* **Per-run error estimate** (optional, `simulate(cfg, check_convergence=True)`):
+  the throw is repeated with rtol and atol divided by 100, and the relative
+  change of range, release speed, release time and apex height is reported.
+  This estimates the numerical error of that run, not the modelling error.
+* **Support load:** $\mathbf R=\sum_i m_i(\ddot{\mathbf r}_i-\mathbf g)-\mathbf F_{contact}$,
+  the total force the frame exerts on the moving assembly (Newton's 2nd law),
+  reported over time. For the fixed-pivot models this is the main-pivot load.
+* **Efficiencies** (all dimensionless). $E_{avail}$ comes from the model
+  (`available_energy()`); for both counterweight models it is
+  $M g\,\Delta h_{max}$, with $\Delta h_{max}$ the largest possible fall of the
+  counterweight CoM (hinged: to $H-L_2-L_c$; fixed: to $H-|\mathbf r_c-\text{pivot}|$).
+  * `efficiency_vs_available` $=\tfrac12 m_p v_r^2/E_{avail}$.
+  * `efficiency_vs_released` $=\tfrac12 m_p v_r^2/(V_0-V_r)$: the share of the
+    potential energy released before the release instant that ends up in
+    the projectile.
+  * `range_efficiency` $=R/R_{ideal}$ with $R_{ideal}=2E_{avail}/(m_p g)$: vacuum,
+    45°, ground level, all available energy in the projectile.
+* **Range** (`range_from_origin`) is the landing $x$ measured from the frame
+  origin (ground below the main support at $t=0$).
 
 ## 7. Similarity and scaling
 

@@ -25,7 +25,7 @@ def _period_from_rest(sim, q0, T_guess):
     n = sim.n
 
     def ev(t, y):
-        return y[n + sim.model.arm_index]
+        return y[n + sim.model.coords.index("theta")]
 
     ev.direction = 0
     sol = sim.integrate_free(q0, np.zeros(n), (0, 2.2 * T_guess), events=[ev])

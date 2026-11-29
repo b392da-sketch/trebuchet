@@ -20,6 +20,7 @@ import sympy as sp
 from ..config import SimulationConfig
 from ..symbolic import SymBody, SymPoint, build_system
 from .base import TrebuchetModel, register
+from .counterweight_common import FixedPivotCounterweightMixin
 
 _PARAMS = "H L1 L2 m_a d_a I_a M L_c I_c L_s m_p g".split()
 
@@ -34,11 +35,11 @@ def param_vector_common(cfg: SimulationConfig) -> list[float]:
 
 
 @register("hinged_counterweight")
-class HingedCounterweight(TrebuchetModel):
+class HingedCounterweight(FixedPivotCounterweightMixin, TrebuchetModel):
     name = "Hinged-counterweight trebuchet with sling"
     coords = ("theta", "phi", "psi")
-    arm_index = 0
-    sling_index = 2
+    _arm_index = 0
+    _sling_index = 2
 
     @classmethod
     @lru_cache(maxsize=None)

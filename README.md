@@ -11,7 +11,8 @@ interface will be built on top of it once it has been validated.
 ## Status (0.1.0)
 * Models: hinged-counterweight and fixed-counterweight trebuchets with a sling (trough, lift-off, swing, release, flight).
 * Equations of motion derived symbolically with Lagrange's equations. Adaptive integrators with event detection and user-set tolerances. Energy-balance, constraint-drift and sling-tension diagnostics.
-* 50 automated verification tests: pendulums, an independent double pendulum, conservation laws, closed-form ballistics, convergence, solver independence, determinism and similarity scaling.
+* 71 automated verification tests: pendulums, an independent double pendulum, conservation laws, closed-form ballistics, convergence, solver independence, full-result determinism, similarity scaling and the model contract.
+* Verification only. The model has **not** been validated against real or published trebuchet data, and reports label physical confidence "unvalidated".
 
 ## Quick start
 ```bash
@@ -23,7 +24,9 @@ python examples/demo_throw.py examples/default_config.json timeline.csv
 from trebsim import SimulationConfig, MachineConfig, simulate
 from trebsim.report import text_report
 r = simulate(SimulationConfig(machine=MachineConfig(cw_mass=2.5)))
-print(r.metrics["range_from_pivot"]); print(text_report(r))
+print(r.metrics["range_from_origin"]); print(text_report(r))
+# per-run numerical error estimate (re-runs at 100x tighter tolerance):
+r = simulate(check_convergence=True); print(r.diagnostics["convergence"])
 ```
 
 ## Documentation

@@ -66,6 +66,9 @@ class CompiledSystem:
     point_pos: dict[str, Callable]  # (q, p) -> (x, y)
     point_jac: dict[str, Callable]  # (q, p) -> 2 x n
     point_jdot_qd: dict[str, Callable]  # (q, qd, p) -> (2,)
+    body_mass: dict[str, Callable] = field(default_factory=dict)  # (p) -> float
+    body_inertia: dict[str, Callable] = field(default_factory=dict)  # (p) -> float, about CoM
+    body_omega: dict[str, Callable] = field(default_factory=dict)  # (q, qd, p) -> float
     body_names: list[str] = field(default_factory=list)
     symbolic: dict = field(default_factory=dict)
 
@@ -109,11 +112,13 @@ def build_system(
 
     T_parts: dict[str, sp.Expr] = {}
     V_parts: dict[str, sp.Expr] = {}
+    omegas: dict[str, sp.Expr] = {}
     for b in bodies:
         r = sp.Matrix([b.x, b.y])
         Jr = r.jacobian(qv)
         v = Jr * qdv
         w = (sp.Matrix([b.angle]).jacobian(qv) * qdv)[0]
+        omegas[b.name] = w
         T_parts[b.name] = sp.Rational(1, 2) * b.mass * (v.dot(v)) + sp.Rational(1, 2) * b.inertia * w**2
         V_parts[b.name] = b.mass * g * b.y
 
@@ -156,6 +161,9 @@ def build_system(
         point_pos=point_pos,
         point_jac=point_jac,
         point_jdot_qd=point_jdot,
+        body_mass={b.name: _lambdify([list(params)], b.mass) for b in bodies},
+        body_inertia={b.name: _lambdify([list(params)], b.inertia) for b in bodies},
+        body_omega={k: _lambdify(args3, v) for k, v in omegas.items()},
         body_names=[b.name for b in bodies],
         symbolic={"T": T, "V": V, "M": M, "bias": bias},
     )

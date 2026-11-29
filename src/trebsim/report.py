@@ -3,30 +3,49 @@ from __future__ import annotations
 
 from .engine import SimulationResult
 
-CLASS_TAGS = {
-    "principle": "[established physical principle]",
-    "simulation": "[simulation-derived observation]",
-    "empirical": "[empirical engineering approximation]",
-    "uncertain": "[uncertain or unvalidated assumption]",
-}
 
+def confidence(r: SimulationResult) -> dict[str, object]:
+    """Evidence-based confidence statement, on two separate axes.
 
-def confidence(r: SimulationResult) -> tuple[str, list[str]]:
-    """Numerical confidence only. Physical confidence is bounded by the model
-    assumptions, which are always listed and are never upgraded here."""
-    reasons = []
-    level = "high (numerical)"
-    if r.diagnostics["max_energy_residual_rel"] > 1e-6:
-        level = "low"
-        reasons.append("energy balance residual above 1e-6")
-    if r.diagnostics["min_sling_tension_N"] < 0:
-        level = "low"
-        reasons.append("rigid-sling assumption violated (negative tension)")
+    * numerical: how well the equations of the model were solved for *this*
+      run. Passing diagnostics (energy balance, constraint drift) are necessary
+      but not sufficient: an energy-preserving error such as a timing error
+      goes undetected. A numerical error *estimate* exists only when the run
+      was repeated at tighter tolerance (``simulate(..., check_convergence=True)``).
+    * physical: how well the model represents a real machine. Not validated
+      yet for any configuration, so this never rises above "unvalidated".
+    """
+    d = r.diagnostics
+    problems = []
     if r.outcome != "released":
-        level = "none"
-        reasons.append(f"throw did not complete ({r.outcome})")
-    reasons.append("physical accuracy not yet validated against published or measured trebuchet data")
-    return level, reasons
+        problems.append(f"throw did not complete ({r.outcome})")
+    if d["max_energy_residual_rel"] > 1e-6:
+        problems.append(f"energy balance residual {d['max_energy_residual_rel']:.1e} of available energy (> 1e-6)")
+    if d.get("max_constraint_violation_m", 0.0) > 1e-6:
+        problems.append("trough constraint drift above 1e-6 m")
+    conv = d.get("convergence")
+    if conv is not None and not conv["outcome_matches"]:
+        problems.append("outcome changes at tighter tolerance")
+
+    if problems:
+        numerical = "failed checks"
+        detail = "; ".join(problems)
+    elif conv is None:
+        numerical = "diagnostics passed, error not estimated"
+        detail = ("energy balance and constraint checks passed; no per-run error estimate "
+                  "(run with check_convergence=True to get one)")
+    else:
+        numerical = "error estimated"
+        detail = (f"largest relative change in key results at {conv['factor']:g}x tighter tolerance: "
+                  f"{conv['max_rel_diff']:.1e}")
+
+    validity = []
+    if d["min_sling_tension_N"] < 0:
+        validity.append("rigid-sling assumption violated (negative tension) during the throw")
+    physical_detail = ("model accuracy has not been validated against published or measured trebuchet "
+                       "data for any configuration")
+    return {"numerical": numerical, "numerical_detail": detail, "physical": "unvalidated",
+            "physical_detail": physical_detail, "model_validity_flags": validity}
 
 
 def text_report(r: SimulationResult) -> str:
@@ -40,13 +59,13 @@ def text_report(r: SimulationResult) -> str:
     if r.metrics:
         w("Performance (configured virtual machine):")
         units = {"release_time": "s", "release_height": "m", "release_speed": "m/s",
-                 "release_angle_deg": "deg", "range_from_pivot": "m", "range_from_release": "m",
+                 "release_angle_deg": "deg", "range_from_origin": "m", "range_from_release": "m",
                  "max_height": "m", "flight_time": "s"}
         for k, v in r.metrics.items():
             w(f"  {k:<26s} {float(v):12.6g} {units.get(k, '')}")
-    w("Energy budget (J):")
+    w("Energy budget (J unless noted):")
     for k, v in r.energy.items():
-        w(f"  {k:<34s} {float(v):12.6g}")
+        w(f"  {k:<34s} {v}" if isinstance(v, str) else f"  {k:<34s} {float(v):12.6g}")
     d = r.diagnostics
     w("Numerical diagnostics:")
     w(f"  solver {d['solver']}")
@@ -54,11 +73,13 @@ def text_report(r: SimulationResult) -> str:
       f"({d['max_energy_residual_rel']:.2e} of available)")
     w(f"  max trough constraint drift   {d['max_constraint_violation_m']:.3e} m")
     w(f"  min sling tension             {d['min_sling_tension_N']:.4g} N")
-    w(f"  max main-pivot load           {d['max_pivot_load_N']:.4g} N (machine phases)")
-    level, reasons = confidence(r)
-    w(f"Confidence: {level}")
-    for s in reasons:
-        w(f"  - {s}")
+    w(f"  max support load              {d['max_support_load_N']:.4g} N (machine phases)")
+    c = confidence(r)
+    w("Confidence:")
+    w(f"  numerical: {c['numerical']} - {c['numerical_detail']}")
+    w(f"  physical:  {c['physical']} - {c['physical_detail']}")
+    for s in c["model_validity_flags"]:
+        w(f"  ! {s}")
     if r.warnings:
         w("Warnings:")
         for s in r.warnings:

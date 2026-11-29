@@ -8,7 +8,7 @@ criteria and tests before the next begins.
 | 1. Mathematical specification | Done for hinged and fixed counterweight (`mathematical_specification.md`) |
 | 2. Analytical reference models | Done (`src/trebsim/analytical.py`) |
 | 3. Core multibody engine | Done for hinged and fixed counterweight with sling, trough, release events, losses, diagnostics |
-| 4. Numerical validation | Verification done (50 tests). Validation against published and measured data still open |
+| 4. Numerical validation | Verification done (71 tests). Validation against published and measured data still open |
 | 5. Projectile aerodynamics | Next. Constant-Cd quadratic drag and wind already in place as baseline |
 | 6-12 | Not started. GUI deliberately deferred until the engine is validated |
 

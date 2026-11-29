@@ -1,4 +1,8 @@
-"""Phase-based simulation of a counterweight trebuchet throw.
+"""Phase-based simulation of a sling-trebuchet throw.
+
+The engine is machine-agnostic: everything machine-specific (geometry,
+energy source, support, coordinate meaning) comes from the model through the
+``TrebuchetModel`` contract in ``models/base.py``.
 
 Phases (docs/mathematical_specification.md section 5):
 
@@ -119,10 +123,10 @@ class Simulator:
         mc = self.cfg.machine
         M = m.mass_matrix(q)
         Q = m.dissipative_forces(q, qd)
-        Jp = m.point_jac("projectile", q)  # 2 x n
+        P = m.projectile_point
+        Jp = m.point_jac(P, q)  # 2 x n
         Jx, Jy = Jp[0], Jp[1]
-        jdqd = m.system.point_jdot_qd["projectile"](q, qd, m.p)
-        jdqd_y = float(np.asarray(jdqd, dtype=float).ravel()[1])
+        jdqd_y = float(m.point_jdot_qd(P, q, qd)[1])
         vx = float(Jx @ qd)
         s = math.tanh(vx / mc.coulomb_regularisation) if mc.trough_friction_coeff else 0.0
         B = Jy - mc.trough_friction_coeff * s * Jx  # generalised direction of the contact force
@@ -135,7 +139,7 @@ class Simulator:
         b[:n] = Q - m.bias(q, qd)
         # Baumgarte stabilisation (critically damped), alpha = 0 disables it
         a = self.cfg.solver.baumgarte_alpha
-        c = m.point("projectile", q)[1] - mc.trough_height
+        c = m.point(P, q)[1] - m.trough_height()
         cdot = float(Jy @ qd)
         b[n] = -jdqd_y - 2 * a * cdot - a * a * c
         sol = np.linalg.solve(A, b)
@@ -162,11 +166,12 @@ class Simulator:
         return ev
 
     def _ev_ground_strike(self):
-        h = self.cfg.machine.trough_height
+        h = self.model.trough_height()
+        P = self.model.projectile_point
 
         def ev(t, y):
             q, _, _ = self._split(y)
-            return self.model.point("projectile", q)[1] - h
+            return self.model.point(P, q)[1] - h
 
         ev.terminal = True
         ev.direction = -1
@@ -178,7 +183,7 @@ class Simulator:
         if mc.release_mode == "velocity_angle":
             def ev(t, y):
                 q, qd, _ = self._split(y)
-                vx, vy = self.model.point_vel("projectile", q, qd)
+                vx, vy = self.model.point_vel(self.model.projectile_point, q, qd)
                 beta = math.atan2(vy, vx)
                 if beta < -math.pi / 2:  # moving backward-down: treat as "behind"
                     beta = math.pi
@@ -217,16 +222,19 @@ class Simulator:
         n = self.n
         q, qd, W = Y[:n], Y[n:2 * n], Y[2 * n]
         m = self.model
+        P, A = m.projectile_point, m.sling_attachment_point
         k = len(ts)
-        ex = {key: np.empty(k) for key in (
-            "T", "V", "E_mech", "energy_residual", "normal_force", "constraint_violation",
-            "sling_tension", "pivot_Rx", "pivot_Ry", "proj_x", "proj_y", "proj_vx", "proj_vy",
-            "cw_x", "cw_y", "tip_x", "tip_y")}
-        for i, c in enumerate(self.model.coords):
-            ex[c + "_ddot"] = np.empty(k)
+        keys = ["T", "V", "E_mech", "energy_residual", "normal_force", "constraint_violation",
+                "sling_tension", "support_Rx", "support_Ry", "proj_x", "proj_y", "proj_vx", "proj_vy"]
+        keys += [f"{pt}_{ax}" for pt in m.tracked_points for ax in "xy"]
+        keys += [c + "_ddot" for c in m.coords]
+        ex = {key: np.empty(k) for key in keys}
         parts = {f"{kind}_{b}": np.empty(k) for b in m.system.body_names for kind in "TV"}
-        masses = self._masses()
+        masses = m.body_masses
         gvec = np.array([0.0, -self.g])
+        h, L = m.trough_height(), m.sling_length()
+        mu = self.cfg.machine.trough_friction_coeff
+        eps = self.cfg.machine.coulomb_regularisation
         for j in range(k):
             qj, qdj = q[:, j], qd[:, j]
             if constrained:
@@ -234,7 +242,7 @@ class Simulator:
             else:
                 qdd, _ = self._free_accel(qj, qdj)
                 lam = 0.0
-            for i, c in enumerate(self.model.coords):
+            for i, c in enumerate(m.coords):
                 ex[c + "_ddot"][j] = qdd[i]
             ep = m.energy_parts(qj, qdj)
             for key, v in ep.items():
@@ -242,32 +250,29 @@ class Simulator:
             T = sum(v for kk, v in ep.items() if kk.startswith("T_"))
             V = sum(v for kk, v in ep.items() if kk.startswith("V_"))
             ex["T"][j], ex["V"][j], ex["E_mech"][j] = T, V, T + V
-            pp = m.point("projectile", qj)
-            pv = m.point_vel("projectile", qj, qdj)
-            pa = m.point_acc("projectile", qj, qdj, qdd)
-            tip = m.point("tip", qj)
-            cw = m.point("counterweight", qj)
+            pp = m.point(P, qj)
+            pv = m.point_vel(P, qj, qdj)
+            pa = m.point_acc(P, qj, qdj, qdd)
             ex["proj_x"][j], ex["proj_y"][j] = pp
             ex["proj_vx"][j], ex["proj_vy"][j] = pv
-            ex["tip_x"][j], ex["tip_y"][j] = tip
-            ex["cw_x"][j], ex["cw_y"][j] = cw
+            for pt in m.tracked_points:
+                ex[f"{pt}_x"][j], ex[f"{pt}_y"][j] = m.point(pt, qj)
             ex["normal_force"][j] = lam
-            ex["constraint_violation"][j] = (pp[1] - self.cfg.machine.trough_height) if constrained else np.nan
+            ex["constraint_violation"][j] = (pp[1] - h) if constrained else np.nan
             # sling tension from Newton's law on the projectile
             f_contact = np.zeros(2)
             if constrained:
-                mu = self.cfg.machine.trough_friction_coeff
-                s = math.tanh(pv[0] / self.cfg.machine.coulomb_regularisation) if mu else 0.0
+                s = math.tanh(pv[0] / eps) if mu else 0.0
                 f_contact = np.array([-mu * s * lam, lam])
-            f_sling = masses["projectile"] * (pa - gvec) - f_contact
-            u = (tip - pp) / self.cfg.machine.sling_length
+            f_sling = masses[P] * (pa - gvec) - f_contact
+            u = (m.point(A, qj) - pp) / L
             ex["sling_tension"][j] = f_sling @ u
-            # pivot reaction on the arm: R = sum m a - sum m g - F_contact
+            # total support reaction on the moving assembly:
+            # R = sum m (a - g) - F_contact   (Newton's 2nd law for all moving bodies)
             tot = np.zeros(2)
             for b in m.system.body_names:
                 tot += masses[b] * (m.point_acc(b, qj, qdj, qdd) - gvec)
-            R = tot - f_contact
-            ex["pivot_Rx"][j], ex["pivot_Ry"][j] = R
+            ex["support_Rx"][j], ex["support_Ry"][j] = tot - f_contact
         ex.update(parts)
         return PhaseResult(name, ts, q, qd, W, ex, nfev=nfev, status=status)
 
@@ -280,26 +285,6 @@ class Simulator:
         y0 = np.concatenate([np.asarray(q0, float), np.asarray(qd0, float), [0.0]])
         return solve_ivp(self.rhs_free, t_span, y0, method=s.method, rtol=s.rtol, atol=s.atol,
                          max_step=s.max_step, t_eval=t_eval, events=events, dense_output=True)
-
-    def angular_momentum_about_pivot(self, q, qd) -> float:
-        """Total angular momentum about the main pivot (z component)."""
-        m = self.model
-        H = self.cfg.machine.pivot_height
-        masses = self._masses()
-        inertias = {"arm": self.cfg.machine.arm_inertia_com,
-                    "counterweight": self.cfg.machine.cw_inertia_com, "projectile": 0.0}
-        rates = {"arm": qd[m.arm_index], "projectile": 0.0}
-        rates["counterweight"] = qd[1] if m.n == 3 else qd[m.arm_index]
-        Lz = 0.0
-        for b in m.system.body_names:
-            r = m.point(b, q) - np.array([0.0, H])
-            v = m.point_vel(b, q, qd)
-            Lz += masses[b] * (r[0] * v[1] - r[1] * v[0]) + inertias[b] * rates[b]
-        return float(Lz)
-
-    def _masses(self):
-        mc = self.cfg.machine
-        return {"arm": mc.arm_mass, "counterweight": mc.cw_mass, "projectile": self.cfg.projectile.mass}
 
     # ------------------------------------------------------------------
     def run(self) -> SimulationResult:
@@ -346,8 +331,8 @@ class Simulator:
             events["release"] = t2
             yr = sol.y_events[0][0]
             q, qd, _ = self._split(yr)
-            pos = m.point("projectile", q)
-            vel = m.point_vel("projectile", q, qd)
+            pos = m.point(m.projectile_point, q)
+            vel = m.point_vel(m.projectile_point, q, qd)
             release = {
                 "time": t2,
                 "x": float(pos[0]), "y": float(pos[1]),
@@ -355,7 +340,6 @@ class Simulator:
                 "speed": float(np.hypot(*vel)),
                 "angle_deg": math.degrees(math.atan2(vel[1], vel[0])),
                 "sling_arm_angle_deg": math.degrees(m.sling_arm_angle(q)),
-                "arm_angle_deg": math.degrees(q[m.arm_index]),
             }
             if vel[0] <= 0 or vel[1] <= 0:
                 self.warnings.append("Release occurred with a non forward-upward velocity; "
@@ -377,10 +361,8 @@ class Simulator:
             )
             events["landing"] = release["time"] + flight.flight_time
 
-        mp = cfg.projectile.mass
-        Mcw = cfg.machine.cw_mass
-        h_drop = m.counterweight_max_drop()
-        E_avail = Mcw * self.g * h_drop
+        mp = m.projectile_mass
+        E_avail, E_basis = m.available_energy()
         # energy residuals
         all_res = []
         for ph in phases:
@@ -391,7 +373,8 @@ class Simulator:
         max_res = float(np.max(np.abs(res)))
         cv = [np.nanmax(np.abs(ph.extras["constraint_violation"])) for ph in phases if ph.name == "ground"]
         min_tension = min(float(np.min(ph.extras["sling_tension"])) for ph in phases)
-        max_pivot = max(float(np.max(np.hypot(ph.extras["pivot_Rx"], ph.extras["pivot_Ry"]))) for ph in phases)
+        max_support = max(float(np.max(np.hypot(ph.extras["support_Rx"], ph.extras["support_Ry"])))
+                          for ph in phases)
 
         warnings = list(self.warnings)
         rel_res = max_res / max(E_avail, 1e-300)
@@ -405,8 +388,8 @@ class Simulator:
             warnings.append(f"No release: outcome '{outcome}'.")
 
         metrics: dict[str, float] = {}
-        energy: dict[str, float] = {"E0": E0, "counterweight_available": E_avail,
-                                    "counterweight_max_drop_m": h_drop}
+        energy: dict[str, Any] = {"E0": E0, "available": E_avail, "available_basis": E_basis}
+        energy.update(m.energy_reference())
         if release is not None:
             last = phases[-1]
             ke_p = 0.5 * mp * release["speed"] ** 2
@@ -422,14 +405,16 @@ class Simulator:
                 "release_height": release["y"],
                 "release_speed": release["speed"],
                 "release_angle_deg": release["angle_deg"],
-                "range_from_pivot": flight.x_land,
+                # x measured from the frame origin: ground below the main support at t = 0
+                "range_from_origin": flight.x_land,
                 "range_from_release": flight.x_land - release["x"],
                 "max_height": max(flight.y_max, float(np.max(np.concatenate([p.extras["proj_y"] for p in phases])))),
                 "flight_time": flight.flight_time,
                 # efficiency definitions: docs/mathematical_specification.md section 6
                 "efficiency_vs_available": ke_p / E_avail,
                 "efficiency_vs_released": ke_p / V_drop if V_drop > 0 else float("nan"),
-                "range_efficiency": flight.x_land / (2 * Mcw * h_drop / mp),
+                # ideal: all available energy -> projectile, 45 deg vacuum from ground: R = 2E/(m g)
+                "range_efficiency": flight.x_land * mp * self.g / (2 * E_avail),
             })
             energy["dissipated_flight_drag"] = flight.W_drag
         diagnostics = {
@@ -437,20 +422,21 @@ class Simulator:
             "max_energy_residual_rel": rel_res,
             "max_constraint_violation_m": float(max(cv)) if cv else 0.0,
             "min_sling_tension_N": min_tension,
-            "max_pivot_load_N": max_pivot,
+            "max_support_load_N": max_support,
             "nfev": {ph.name: ph.nfev for ph in phases},
             "solver": {"method": cfg.solver.method, "rtol": cfg.solver.rtol, "atol": cfg.solver.atol},
         }
         return SimulationResult(
             config=cfg.to_dict(), model_name=m.name, coords=m.coords, phases=phases,
             outcome=outcome, events=events, release=release, flight=flight, metrics=metrics,
-            energy=energy, diagnostics=diagnostics, warnings=warnings, assumptions=ASSUMPTIONS,
+            energy=energy, diagnostics=diagnostics, warnings=warnings,
+            assumptions=m.assumptions + ASSUMPTIONS,
         )
 
 
+#: assumptions made by the shared engine itself; models prepend their own
 ASSUMPTIONS = [
-    "Planar (2-D) motion; frame is rigid and fixed to the ground (no rocking, sliding or wheels).",
-    "Arm and counterweight are rigid bodies; no structural deformation or vibration.",
+    "Planar (2-D) motion.",
     "Sling is massless and inextensible and is assumed to stay taut (checked: see min sling tension).",
     "Projectile is a point mass; no aerodynamic forces act during the machine phases.",
     "Trough is a flat horizontal surface; pouch contact is frictionless unless trough_friction_coeff > 0.",
@@ -461,6 +447,42 @@ ASSUMPTIONS = [
 ]
 
 
-def simulate(cfg: SimulationConfig | None = None) -> SimulationResult:
-    """Convenience wrapper: run one throw with ``cfg`` (defaults if None)."""
-    return Simulator(cfg or SimulationConfig()).run()
+CONVERGENCE_METRICS = ("range_from_origin", "release_speed", "release_time", "max_height")
+
+
+def convergence_check(cfg: SimulationConfig, result: SimulationResult, factor: float = 100.0) -> dict:
+    """Estimate this run's numerical error by repeating it at ``factor`` times
+    tighter rtol and atol and comparing key metrics.
+
+    The difference estimates the error of the original run, assuming the
+    tighter run is much more accurate (true for a convergent method). It says
+    nothing about modelling error.
+    """
+    import dataclasses
+
+    # scipy's explicit RK methods floor rtol at ~2.2e-14; stay above that
+    rtol = max(cfg.solver.rtol / factor, 1e-13)
+    factor = cfg.solver.rtol / rtol
+    tight = dataclasses.replace(cfg.solver, rtol=rtol, atol=cfg.solver.atol / factor)
+    ref = Simulator(dataclasses.replace(cfg, solver=tight)).run()
+    out = {"factor": factor, "reference_rtol": tight.rtol, "outcome_matches": ref.outcome == result.outcome,
+           "rel_diff": {}}
+    for k in CONVERGENCE_METRICS:
+        if k in result.metrics and k in ref.metrics:
+            a, b = float(result.metrics[k]), float(ref.metrics[k])
+            out["rel_diff"][k] = abs(a - b) / max(abs(b), 1e-300)
+    out["max_rel_diff"] = max(out["rel_diff"].values()) if out["rel_diff"] else float("nan")
+    return out
+
+
+def simulate(cfg: SimulationConfig | None = None, *, check_convergence: bool = False) -> SimulationResult:
+    """Run one throw with ``cfg`` (defaults if None).
+
+    ``check_convergence=True`` re-runs at 100x tighter tolerances and stores a
+    per-run numerical error estimate in ``diagnostics["convergence"]`` (about
+    twice the cost)."""
+    cfg = cfg or SimulationConfig()
+    res = Simulator(cfg).run()
+    if check_convergence:
+        res.diagnostics["convergence"] = convergence_check(cfg, res)
+    return res

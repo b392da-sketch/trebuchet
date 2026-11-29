@@ -33,7 +33,7 @@ def test_energy_balance_closes_with_losses(mtype):
 
 def test_losses_reduce_range(default_result):
     lossy = simulate(cfg(machine=MachineConfig(**LOSSY)))
-    assert lossy.metrics["range_from_pivot"] < default_result.metrics["range_from_pivot"]
+    assert lossy.metrics["range_from_origin"] < default_result.metrics["range_from_origin"]
 
 
 def test_angular_momentum_conserved_without_gravity():
@@ -44,7 +44,7 @@ def test_angular_momentum_conserved_without_gravity():
     qd0 = np.array([-5.0, 3.0, 8.0])
     sol = sim.integrate_free(q0, qd0, (0, 2.0), t_eval=np.linspace(0, 2, 201))
     n = sim.n
-    L = [sim.angular_momentum_about_pivot(y[:n], y[n:2 * n]) for y in sol.y.T]
+    L = [sim.model.angular_momentum(y[:n], y[n:2 * n]) for y in sol.y.T]
     assert np.max(np.abs(np.array(L) - L[0])) < 1e-9 * abs(L[0])
 
 
@@ -55,7 +55,7 @@ def test_pivot_reaction_equals_rate_of_change_of_momentum(default_result):
     sim = Simulator(cfg())
     m = sim.model
     ph = r.phases[1]  # free swing: only gravity and the pivot act
-    masses = sim._masses()
+    masses = sim.model.body_masses
     P = np.zeros((2, len(ph.t)))
     for j in range(len(ph.t)):
         for b in m.system.body_names:
@@ -64,8 +64,8 @@ def test_pivot_reaction_equals_rate_of_change_of_momentum(default_result):
     sel = slice(1, -2)  # uniform interior samples
     dP = (P[:, 2:] - P[:, :-2]) / (ph.t[2:] - ph.t[:-2])
     W = sum(masses.values()) * sim.g
-    Fx = ph.extras["pivot_Rx"][1:-1]
-    Fy = ph.extras["pivot_Ry"][1:-1] - W
+    Fx = ph.extras["support_Rx"][1:-1]
+    Fy = ph.extras["support_Ry"][1:-1] - W
     scale = np.max(np.hypot(Fx, Fy))
     err = np.max(np.hypot(dP[0, :-1] - Fx[:-1], dP[1, :-1] - Fy[:-1]))
     assert err < 2e-3 * scale
@@ -102,7 +102,7 @@ def test_hinge_friction_is_internal():
     qd0 = np.array([-5.0, 3.0, 8.0])
     sol = sim.integrate_free(q0, qd0, (0, 2.0), t_eval=np.linspace(0, 2, 201))
     n = sim.n
-    L = np.array([sim.angular_momentum_about_pivot(y[:n], y[n:2 * n]) for y in sol.y.T])
+    L = np.array([sim.model.angular_momentum(y[:n], y[n:2 * n]) for y in sol.y.T])
     assert np.max(np.abs(L - L[0])) < 1e-9 * abs(L[0])
     W = sol.y[2 * n]
     assert W[-1] > 1e-3 and np.all(np.diff(W) >= -1e-14)

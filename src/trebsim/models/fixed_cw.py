@@ -17,15 +17,16 @@ import sympy as sp
 
 from ..symbolic import SymBody, SymPoint, build_system
 from .base import TrebuchetModel, register
+from .counterweight_common import FixedPivotCounterweightMixin
 from .hinged_cw import _PARAMS, param_vector_common
 
 
 @register("fixed_counterweight")
-class FixedCounterweight(TrebuchetModel):
+class FixedCounterweight(FixedPivotCounterweightMixin, TrebuchetModel):
     name = "Fixed-counterweight trebuchet with sling"
     coords = ("theta", "psi")
-    arm_index = 0
-    sling_index = 1
+    _arm_index = 0
+    _sling_index = 1
 
     @classmethod
     @lru_cache(maxsize=None)
